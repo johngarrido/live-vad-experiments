@@ -17,6 +17,8 @@ export default function Chat({
   getAmplitude,
   voiceEnabled,
   toggleVoice,
+  micMuted = false,
+  toggleMicMute,
   manual,
   pttActive,
   pttDown,
@@ -74,11 +76,13 @@ export default function Chat({
     ? "pronta para conversar"
     : speaking
       ? "falando…"
-      : manual
-        ? pttActive
-          ? "ouvindo"
-          : "push-to-talk"
-        : "ouvindo";
+      : micMuted
+        ? "microfone mudo"
+        : manual
+          ? pttActive
+            ? "ouvindo"
+            : "push-to-talk"
+          : "ouvindo";
 
   return (
     <div className="chat">
@@ -89,6 +93,18 @@ export default function Chat({
           <div className="chat-status">{status}</div>
         </div>
         <VoiceToggle enabled={voiceEnabled} onChange={toggleVoice} />
+        {live && toggleMicMute && (
+          <button
+            type="button"
+            className={`icon-button mic-toggle-compact ${micMuted ? "muted" : ""}`}
+            onClick={toggleMicMute}
+            aria-pressed={micMuted}
+            aria-label={micMuted ? "Ativar microfone" : "Silenciar microfone"}
+            title={micMuted ? "Ativar microfone" : "Silenciar microfone"}
+          >
+            {micMuted ? "🔇" : "🎤"}
+          </button>
+        )}
         {onOpenLab && (
           <button
             type="button"
@@ -119,7 +135,7 @@ export default function Chat({
         >
           💼
         </button>
-        <span className={`mic-dot ${!live || speaking || (manual && !pttActive) ? "" : "live"}`} />
+        <span className={`mic-dot ${!live || micMuted || speaking || (manual && !pttActive) ? "" : "live"}`} />
         {panelOpen && (
           <PortfolioPanel
             portfolio={portfolio}

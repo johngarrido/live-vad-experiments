@@ -67,7 +67,19 @@ function HomeCard({ portfolio, hidden, onToggleHidden }) {
 
 export default function App() {
   const session = useLiveSession();
-  const { state, live, speaking, voiceEnabled, toggleVoice, start, stop, sendText, getAmplitude } = session;
+  const {
+    state,
+    live,
+    speaking,
+    voiceEnabled,
+    toggleVoice,
+    micMuted,
+    toggleMicMute,
+    start,
+    stop,
+    sendText,
+    getAmplitude,
+  } = session;
   const { vad, pttActive, pttDown, pttUp } = session;
   const { phase, items, error, portfolioVersion } = state;
 
@@ -257,12 +269,28 @@ export default function App() {
               <p className="tagline">
                 {speaking
                   ? "Lumi está falando…"
-                  : vad.manual
-                    ? "segure o botão para falar"
-                    : "pode falar, estou ouvindo"}
+                  : micMuted
+                    ? "microfone silenciado"
+                    : vad.manual
+                      ? "segure o botão para falar"
+                      : "pode falar, estou ouvindo"}
               </p>
               {vad.manual && <PushToTalk active={pttActive} onDown={pttDown} onUp={pttUp} />}
-              <VoiceToggle enabled={voiceEnabled} onChange={toggleVoice} />
+              <div className="live-controls">
+                <button
+                  type="button"
+                  className={`mic-toggle ${micMuted ? "muted" : ""}`}
+                  onClick={toggleMicMute}
+                  aria-pressed={micMuted}
+                  title={micMuted ? "Ativar microfone" : "Silenciar microfone"}
+                >
+                  <span className="mic-toggle-icon" aria-hidden="true">
+                    {micMuted ? "🔇" : "🎤"}
+                  </span>
+                  <span>{micMuted ? "Mudo" : "Microfone"}</span>
+                </button>
+                <VoiceToggle enabled={voiceEnabled} onChange={toggleVoice} />
+              </div>
               <button type="button" className="stop-button" onClick={stop}>
                 encerrar
               </button>
@@ -327,6 +355,8 @@ export default function App() {
                 getAmplitude={getAmplitude}
                 voiceEnabled={voiceEnabled}
                 toggleVoice={toggleVoice}
+                micMuted={micMuted}
+                toggleMicMute={toggleMicMute}
                 manual={vad.manual}
                 pttActive={pttActive}
                 pttDown={pttDown}

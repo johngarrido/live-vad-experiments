@@ -434,6 +434,40 @@ button {
   display: none;
 }
 
+.live-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mic-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.mic-toggle.muted,
+.icon-button.mic-toggle-compact.muted {
+  color: var(--red);
+  background: rgba(255, 92, 122, 0.12);
+  border-color: rgba(255, 92, 122, 0.45);
+}
+
+.mic-toggle-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
 /* ---- push-to-talk ---- */
 
 .ptt {
