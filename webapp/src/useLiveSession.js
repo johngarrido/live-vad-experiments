@@ -143,6 +143,7 @@ export function useLiveSession() {
   const [noise, setNoiseState] = useState(DEFAULT_NOISE);
   const [browserDsp, setBrowserDspState] = useState(DEFAULT_DSP);
   const [pttActive, setPttActive] = useState(false);
+  const [micMuted, setMicMuted] = useState(false);
   const [live, setLive] = useState(false);
   const [backend, setBackendState] = useState("adk"); // só muda com a sessão parada
 
@@ -161,10 +162,12 @@ export function useLiveSession() {
   const noiseRef = useRef(noise);
   const dspRef = useRef(browserDsp);
   const pttRef = useRef(false);
+  const micMutedRef = useRef(micMuted);
   backendRef.current = backend;
   vadRef.current = vad;
   noiseRef.current = noise;
   dspRef.current = browserDsp;
+  micMutedRef.current = micMuted;
 
   const stopCapture = useCallback(() => {
     captureRef.current?.stop();
@@ -192,6 +195,8 @@ export function useLiveSession() {
   const stop = useCallback(() => {
     teardownTransport();
     sessionRef.current = null;
+    micMutedRef.current = false;
+    setMicMuted(false);
     dispatch({ type: "stop" });
   }, [teardownTransport]);
 
@@ -207,7 +212,7 @@ export function useLiveSession() {
         if (vadRef.current.manual && !pttRef.current) return;
         ws.send(JSON.stringify({ blob: { mimeType: "audio/pcm;rate=16000", data: base64 } }));
       },
-      { browserDsp: dspRef.current, noise: noiseRef.current }
+      { browserDsp: dspRef.current, noise: noiseRef.current, muted: micMutedRef.current }
     );
   }, [monitor]);
 
@@ -266,6 +271,8 @@ export function useLiveSession() {
   const start = useCallback(async () => {
     dispatch({ type: "start" });
     monitor.reset();
+    micMutedRef.current = false;
+    setMicMuted(false);
     const prev = localStorage.getItem(LAST_SESSION_KEY);
     if (prev) {
       deleteSession(prev).catch(() => {});
@@ -389,10 +396,23 @@ export function useLiveSession() {
     dispatch({ type: "user_text", text });
   }, []);
 
-  const getAmplitude = useCallback(
-    () => playerRef.current?.getAmplitude() ?? 0,
-    []
-  );
+  const toggleMicMute = useCallback(() => {
+    const next = !micMutedRef.current;
+    micMutedRef.current = next;
+    setMicMuted(next);
+    captureRef.current?.setMuted(next);
+  }, []);
+
+  const getMicLevel = useCallback(() => {
+    if (micMutedRef.current || !captureRef.current) return 0;
+    return captureRef.current.getLevel();
+  }, []);
+
+  const getAmplitude = useCallback(() => {
+    const playerLevel = playerRef.current?.getAmplitude() ?? 0;
+    const micLevel = micMutedRef.current ? 0 : (captureRef.current?.getLevel() ?? 0);
+    return Math.max(micLevel, playerLevel);
+  }, []);
 
   return {
     state,
@@ -400,9 +420,12 @@ export function useLiveSession() {
     speaking,
     voiceEnabled,
     toggleVoice,
+    micMuted,
+    toggleMicMute,
     start,
     stop,
     sendText,
+    getMicLevel,
     getAmplitude,
     backend,
     setBackend,

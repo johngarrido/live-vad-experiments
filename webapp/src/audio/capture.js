@@ -1,6 +1,8 @@
 import { createNoise } from "./noise.js";
 
 const TARGET_RATE = 16000;
+export const MIC_NOISE_GATE = 0.01;
+export const MIC_LEVEL_CEILING = 0.25;
 
 function downsample(float32, fromRate, toRate) {
   if (fromRate === toRate) return float32;
@@ -31,13 +33,13 @@ function toBase64Pcm16(float32) {
   return btoa(binary);
 }
 
-// Grafo: mic ─┐
-//             ├─> mix ─> worklet (PCM16 16kHz -> modelo)
+// Grafo: mic ─┬─> analyser (nível da voz para a esfera — sem o ruído injetado)
+//             └─> mix ─> worklet (PCM16 16kHz -> modelo)
 //   ruído ─> gain ─┘ └─> monitor (opcional: ouvir o ruído localmente)
 //
 // `browserDsp` liga/desliga o echoCancellation/noiseSuppression/autoGainControl do
 // navegador — desligar mostra como o VAD do Gemini lida com o áudio cru.
-export async function startCapture(onChunk, { browserDsp, noise }) {
+export async function startCapture(onChunk, { browserDsp, noise, muted: initialMuted = false }) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
@@ -46,16 +48,26 @@ export async function startCapture(onChunk, { browserDsp, noise }) {
       autoGainControl: browserDsp.autoGainControl,
     },
   });
+  let muted = Boolean(initialMuted);
+  let stopped = false;
+  stream.getAudioTracks().forEach((t) => {
+    t.enabled = !muted;
+  });
+
   const context = new AudioContext({ sampleRate: TARGET_RATE });
   await context.resume();
   await context.audioWorklet.addModule("/pcm-capture-worklet.js");
 
   const source = context.createMediaStreamSource(stream);
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 512;
+  const timeDomain = new Float32Array(analyser.fftSize);
   const mix = context.createGain();
   const noiseGain = context.createGain();
   const monitorGain = context.createGain();
   const worklet = new AudioWorkletNode(context, "pcm-capture");
 
+  source.connect(analyser);
   source.connect(mix);
   noiseGain.connect(mix);
   noiseGain.connect(monitorGain).connect(context.destination);
@@ -65,6 +77,26 @@ export async function startCapture(onChunk, { browserDsp, noise }) {
     const resampled = downsample(e.data.pcm, context.sampleRate, TARGET_RATE);
     onChunk(toBase64Pcm16(resampled), e.data.rms);
   };
+
+  function getLevel() {
+    if (stopped || muted) return 0;
+    analyser.getFloatTimeDomainData(timeDomain);
+    let sum = 0;
+    for (let i = 0; i < timeDomain.length; i++) {
+      const v = timeDomain[i];
+      sum += v * v;
+    }
+    const rms = Math.sqrt(sum / timeDomain.length);
+    if (rms <= MIC_NOISE_GATE) return 0;
+    return Math.min(1, (rms - MIC_NOISE_GATE) / (MIC_LEVEL_CEILING - MIC_NOISE_GATE));
+  }
+
+  function setMuted(next) {
+    muted = Boolean(next);
+    stream.getAudioTracks().forEach((t) => {
+      t.enabled = !muted;
+    });
+  }
 
   let generator = null;
   let generatorKey = null;
@@ -91,11 +123,18 @@ export async function startCapture(onChunk, { browserDsp, noise }) {
   await setNoise(noise);
 
   return {
+    getLevel,
+    setMuted,
     setNoise,
     stop() {
+      stopped = true;
       worklet.port.onmessage = null;
       generator?.stop();
+      analyser.disconnect();
       source.disconnect();
+      mix.disconnect();
+      noiseGain.disconnect();
+      monitorGain.disconnect();
       worklet.disconnect();
       stream.getTracks().forEach((t) => t.stop());
       context.close();
